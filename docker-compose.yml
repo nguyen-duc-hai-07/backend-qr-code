@@ -5,9 +5,12 @@ services:
       dockerfile: docker/Dockerfile
     container_name: qr-code-app
     restart: unless-stopped
+    cpus: "0.75"
+    mem_limit: 896m
     ports:
-      - "${PORT:-8089}:${PORT:-8089}"
+      - "${BIND_IP:-127.0.0.1}:${PORT:-8089}:${PORT:-8089}"
     environment:
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=70.0 -XX:InitialRAMPercentage=35.0}
       PORT: ${PORT:-8089}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-qr_code}
@@ -47,8 +50,11 @@ services:
     image: postgres:16-alpine
     container_name: qr-code-postgres
     restart: unless-stopped
+    cpus: "0.35"
+    mem_limit: 384m
+    shm_size: 128m
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-qr_code}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -65,12 +71,20 @@ services:
     image: redis:7-alpine
     container_name: qr-code-redis
     restart: unless-stopped
+    cpus: "0.15"
+    mem_limit: 128m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - "sh"
+      - "-c"
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then exec docker-entrypoint.sh redis-server --maxmemory 96mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"; else exec docker-entrypoint.sh redis-server --maxmemory 96mb --maxmemory-policy allkeys-lru; fi'
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${BIND_IP:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
     volumes:
       - qr-code-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping; else redis-cli ping; fi"]
       interval: 5s
       timeout: 5s
       retries: 10
